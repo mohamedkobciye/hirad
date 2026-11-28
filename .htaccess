@@ -1,0 +1,54 @@
+# ==========================================================
+#  HIRAD Printing And Technology — web server security rules (Apache / LiteSpeed)
+# ==========================================================
+
+# No folder listings
+Options -Indexes
+
+DirectoryIndex index.php
+
+# Block private files: SQL dumps, docs, lock/config files, hidden files
+<FilesMatch "(\.(sql|md|lock|log|ini|bak)|^LICENSE)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+<FilesMatch "^\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block direct access to internal folders (they are only used by index.php)
+    RewriteRule ^(config|pages|components|docs)(/|$) - [F,L]
+
+    # --- Force HTTPS: remove the # from the 2 lines below once SSL is active on your domain ---
+    # RewriteCond %{HTTPS} !=on
+    # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+# Basic security headers
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Cache images, CSS and JS in the browser for faster loading
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType image/png "access plus 30 days"
+    ExpiresByType text/css "access plus 7 days"
+    ExpiresByType application/javascript "access plus 7 days"
+</IfModule>

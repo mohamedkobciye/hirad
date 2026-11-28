@@ -1,0 +1,2 @@
+-- Old sample queries from the previous IMS version were removed.
+-- See database.sql (schema) and docs/demo_data.sql (demo data).

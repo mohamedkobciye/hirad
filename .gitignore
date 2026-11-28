@@ -1,0 +1,31 @@
+# Local / server-specific settings (contain database passwords)
+config.local.php
+local.php
+db_config.php
+installed.lock
+
+# Backups, database dumps with real data, archives
+*.zip
+*.sql.gz
+_backup/
+_backup_original/
+_import/
+backups/*.sql
+storage/backups/*
+!storage/backups/.gitkeep
+storage/tmp/*
+!storage/tmp/.gitkeep
+uploads/*
+!uploads/.htaccess
+!uploads/index.php
+Claude outputs/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Client business files
+docs/HIRAD_*.xlsx
