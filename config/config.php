@@ -13,7 +13,7 @@ declare(strict_types=1);
  */
 
 define('APP_NAME', 'HIRAD Printing And Technology');
-define('APP_VERSION', '3.1');
+define('APP_VERSION', '3.3');
 
 // Settings written by the installer (online hosting)
 if (is_file(__DIR__ . '/db_config.php')) {
@@ -23,7 +23,7 @@ if (is_file(__DIR__ . '/db_config.php')) {
 // Fallback: XAMPP defaults
 defined('DB_HOST') || define('DB_HOST', '127.0.0.1');
 defined('DB_PORT') || define('DB_PORT', 3306);
-defined('DB_NAME') || define('DB_NAME', 'orbittech');
+defined('DB_NAME') || define('DB_NAME', 'hirad');
 defined('DB_USER') || define('DB_USER', 'root');
 defined('DB_PASS') || define('DB_PASS', '');
 

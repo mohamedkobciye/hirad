@@ -74,8 +74,9 @@ function ds_sheet_row(string $date): array
     if ($row) {
         return $row + ['exists' => true];
     }
+    // A new sheet for today starts with the shop rate from Settings; an old day uses the rate saved nearest to it
     $lastRate = q_val('SELECT sls_rate FROM daily_sheets WHERE sls_rate > 0 AND sheet_date <= ? ORDER BY sheet_date DESC LIMIT 1', [$date]);
-    $rate = $lastRate ?: (setting('sls_rate') !== '' ? setting('sls_rate') : null);
+    $rate = ($date >= date('Y-m-d') && sls_rate() > 0) ? sls_rate() : ($lastRate ?: (sls_rate() > 0 ? sls_rate() : null));
     return [
         'id' => null, 'sheet_date' => $date, 'zd' => 0, 'zk' => 0, 'ed' => 0, 'ek' => 0, 'dh' => 0, 'kh' => 0,
         'sls_rate' => $rate, 'notes' => '', 'status' => 'open', 'income_total' => null, 'out_total' => null,

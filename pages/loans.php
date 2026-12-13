@@ -24,6 +24,8 @@ $to = valid_date(get_string('to'));
 if ($from !== '' && $to !== '' && $from > $to) {
     [$from, $to] = [$to, $from];
 }
+$partyF = get_string('party'); // account id, or "none" = individuals only
+$partyF = $partyF === 'none' || ctype_digit($partyF) ? $partyF : '';
 $page = max(1, get_int('p', 1));
 $per = 30;
 
@@ -49,6 +51,12 @@ if ($status === 'open') {
     $where[] = 'l.status = :st';
     $params[':st'] = $status;
 }
+if ($partyF === 'none') {
+    $where[] = 'l.party_id IS NULL';
+} elseif ($partyF !== '') {
+    $where[] = 'l.party_id = :party';
+    $params[':party'] = (int)$partyF;
+}
 if ($from !== '') {
     $where[] = 'l.loan_date >= :from';
     $params[':from'] = $from;
@@ -68,7 +76,7 @@ foreach (q_all("SELECT l.direction, COUNT(*) n, COALESCE(SUM(l.amount),0) amount
 }
 $total = $found['given']['n'] + $found['taken']['n'];
 $rows = q_all(
-    "SELECT l.*, u.name AS user $join LEFT JOIN users u ON u.id = l.user_id
+    "SELECT l.*, u.name AS user, lc.name AS category $join LEFT JOIN users u ON u.id = l.user_id LEFT JOIN loan_categories lc ON lc.id = l.category_id
      WHERE $w ORDER BY (l.status = 'open') DESC, l.loan_date DESC, l.id DESC LIMIT $per OFFSET " . (($page - 1) * $per),
     $params
 );
@@ -94,19 +102,21 @@ $preset = [];
 if (($cid = get_int('customer_id')) > 0) {
     $preset['customer_id'] = $cid;
 }
+if (($pid = get_int('party_id')) > 0) {
+    $preset['party_id'] = $pid;
+    $preset['branch_id'] = get_int('branch_id') ?: null;
+}
 if (get_string('new_dir') === 'taken' || ($dir === 'taken' && !isset($preset['customer_id']))) {
     $preset['direction'] = 'taken';
 }
 $autoOpen = isset($_GET['add']);
-$filters = ['page' => 'loans', 'q' => $term, 'dir' => $dir, 'from' => $from, 'to' => $to];
+$filters = ['page' => 'loans', 'q' => $term, 'dir' => $dir, 'party' => $partyF, 'from' => $from, 'to' => $to];
+$partyList = loan_parties_list(false);
 
-render_layout('Loans & Credit', 'loans', function () use ($rows, $found, $total, $book, $collectedMonth, $credit, $term, $dir, $status, $statusTabs, $from, $to, $page, $per, $customers, $preset, $autoOpen, $filters) {
+render_layout('Loans & Credit', 'loans', function () use ($rows, $found, $total, $book, $collectedMonth, $credit, $term, $dir, $status, $statusTabs, $from, $to, $page, $per, $customers, $preset, $autoOpen, $filters, $partyF, $partyList) {
     $dirs = loan_directions();
     ?>
-    <div class="seg-tabs">
-        <a class="seg-tab active" href="index.php?page=loans"><?= icon('money') ?> Loans (deyn)<span class="seg-n"><?= (int)$book['owed_to_us_n'] + (int)$book['we_owe_n'] ?></span></a>
-        <a class="seg-tab" href="index.php?page=loans&tab=credit"><?= icon('credit') ?> Credit sales<span class="seg-n<?= (int)$credit['late_n'] > 0 ? ' late' : '' ?>"><?= (int)$credit['n'] ?></span></a>
-    </div>
+    <?php loans_tabs('loans'); ?>
 
     <div class="stat-strip">
         <div><span>Total owed to us</span><strong class="text-red"><?= money((float)$book['owed_to_us'] + (float)$credit['owed']) ?></strong><small class="muted">Loans + credit sales</small></div>
@@ -125,12 +135,20 @@ render_layout('Loans & Credit', 'loans', function () use ($rows, $found, $total,
                 <option value="">Lent out &amp; borrowed</option>
                 <?php foreach ($dirs as $k => $d): ?><option value="<?= h($k) ?>" <?= $dir === $k ? 'selected' : '' ?>><?= h($d['long']) ?></option><?php endforeach; ?>
             </select>
+            <select name="party" aria-label="Account">
+                <option value="">All accounts &amp; people</option>
+                <option value="none" <?= $partyF === 'none' ? 'selected' : '' ?>>Individuals only</option>
+                <?php foreach ($partyList as $pid => $pp): ?><option value="<?= (int)$pid ?>" <?= $partyF === (string)$pid ? 'selected' : '' ?>><?= h($pp['name']) ?></option><?php endforeach; ?>
+            </select>
             <label class="field inline"><span>From</span><input type="date" name="from" value="<?= h($from) ?>"></label>
             <label class="field inline"><span>To</span><input type="date" name="to" value="<?= h($to) ?>"></label>
             <button class="btn btn-light"><?= icon('filter') ?> Search</button>
-            <?php if ($term !== '' || $dir !== '' || $from !== '' || $to !== ''): ?><a class="btn btn-light" href="index.php?page=loans"><?= icon('x') ?> Clear</a><?php endif; ?>
+            <?php if ($term !== '' || $dir !== '' || $partyF !== '' || $from !== '' || $to !== ''): ?><a class="btn btn-light" href="index.php?page=loans"><?= icon('x') ?> Clear</a><?php endif; ?>
         </form>
         <div class="spacer"></div>
+        <?php if ($partyF !== '' && $partyF !== 'none'): ?>
+            <a class="btn btn-light" href="index.php?page=loan_register&party=<?= (int)$partyF ?>"><?= icon('receipt') ?> Register</a>
+        <?php endif; ?>
         <?php if (can_view('loan_report')): ?>
             <a class="btn btn-light" href="index.php?page=loan_report"><?= icon('trend') ?> Loan report</a>
         <?php endif; ?>
@@ -170,10 +188,10 @@ render_layout('Loans & Credit', 'loans', function () use ($rows, $found, $total,
                             <td class="nowrap"><a class="link strong" href="index.php?page=loan_view&id=<?= (int)$l['id'] ?>"><?= h($l['loan_no']) ?></a><div class="muted small"><?= h(fmt_date($l['loan_date'])) ?></div></td>
                             <td>
                                 <a class="strong" href="index.php?page=loan_view&id=<?= (int)$l['id'] ?>"><?= h($l['party_name']) ?></a>
-                                <div class="muted small nowrap"><?= $l['party_phone'] ? h($l['party_phone']) : '—' ?></div>
+                                <div class="muted small nowrap"><?php if ($l['party_id']): ?><a class="link" href="index.php?page=loan_register&party=<?= (int)$l['party_id'] ?><?= $l['branch_id'] ? '&branch=' . (int)$l['branch_id'] : '' ?>"><?= icon('store') ?> Register</a> · <?php endif; ?><?= $l['party_phone'] ? h($l['party_phone']) : '—' ?></div>
                             </td>
                             <td class="nowrap"><?= loan_direction_badge($l['direction']) ?><div class="muted small"><?= $l['kind'] === 'goods' ? 'Goods / service' : 'Money · ' . h($l['method'] ?? '') ?></div></td>
-                            <td class="clip" title="<?= h($l['description'] ?? '') ?>"><?= h($l['description'] ?? '') ?: '<span class="muted">—</span>' ?></td>
+                            <td class="clip" title="<?= h($l['description'] ?? '') ?>"><?= $l['category'] ? '<span class="badge badge-slate">' . h($l['category']) . '</span> ' : '' ?><?= h($l['description'] ?? '') ?: ($l['category'] ? '' : '<span class="muted">—</span>') ?></td>
                             <td class="num"><?= money($l['amount']) ?><?php if ((float)$l['paid'] > 0): ?><div class="small text-green"><?= h(strtolower($dirs[$l['direction']]['paid_word'])) ?> <?= money($l['paid']) ?></div><?php endif; ?></td>
                             <td class="num strong <?= $l['status'] === 'open' && $bal > 0 ? ($l['direction'] === 'given' ? 'text-red' : '') : 'muted' ?>"><?= $l['status'] === 'written_off' ? '<s>' . money($bal) . '</s>' : money($bal) ?></td>
                             <td class="nowrap"><?= $l['due_date'] ? h(fmt_date($l['due_date'])) : '<span class="muted">—</span>' ?><?php if ($late > 0): ?><div class="text-red small strong"><?= $late ?> day<?= $late === 1 ? '' : 's' ?> late</div><?php endif; ?></td>
@@ -193,7 +211,7 @@ render_layout('Loans & Credit', 'loans', function () use ($rows, $found, $total,
         <?php endif; ?>
     </div>
 
-    <?php modal_start('loan-add', 'New loan'); ?>
+    <?php modal_start('loan-add', 'New loan', 'modal-xl'); ?>
     <form method="post" action="actions/loan.php" class="modal-body" data-loan-form autocomplete="off">
         <?= csrf_field() ?><?= back_field() ?><input type="hidden" name="op" value="create">
         <?php loan_form_fields($preset, $customers); ?>

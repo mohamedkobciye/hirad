@@ -24,6 +24,16 @@ if ($type === 'daily_sheet') {
     exit;
 }
 
+// A4 Loan Register of an institution / branch (same layout as the paper debt register)
+if ($type === 'loan_register') {
+    if (!has_role('admin', 'staff')) {
+        http_response_code(404);
+        exit('Document not found.');
+    }
+    require __DIR__ . '/components/print_loan_register.php';
+    exit;
+}
+
 $doc = null;
 $items = [];
 if ($type === 'sale' && has_role('admin', 'staff')) {
@@ -72,6 +82,8 @@ if (!$doc) {
         .small { font-size: 10.5px; color: #555; }
         .totals { margin-top: 8px; font-size: 12.5px; }
         .totals div { display: flex; justify-content: space-between; padding: 2px 0; }
+        .totals .sls { font-weight: 700; }
+        .totals .sls small { font-weight: 400; }
         .totals .grand { font-size: 16px; font-weight: 800; border-top: 2px solid #111; margin-top: 4px; padding-top: 6px; }
         .box { border: 1.5px solid #111; border-radius: 8px; padding: 8px; margin: 10px 0; }
         .box strong { display: block; font-size: 11px; text-transform: uppercase; color: #555; }
@@ -130,9 +142,12 @@ if (!$doc) {
             <div><span>Subtotal</span><span><?= money($doc['subtotal']) ?></span></div>
             <?php if ((float)$doc['discount'] > 0): ?><div><span>Discount</span><span>− <?= money($doc['discount']) ?></span></div><?php endif; ?>
             <div class="grand"><span>TOTAL</span><span><?= money($doc['total']) ?></span></div>
+            <?php $docRate = (float)($doc['sls_rate'] ?? 0) ?: sls_rate(); ?>
+            <?php if ($docRate > 0 && setting('sls_show', '1') === '1'): ?><div class="sls"><span>Total in shillings <small>($1 = <?= h(number_format($docRate)) ?>)</small></span><span><?= h(money_sls($doc['total'], $docRate)) ?></span></div><?php endif; ?>
             <div><span>Paid (<?= h($doc['payment_method']) ?>)</span><span><?= money($doc['paid']) ?></span></div>
             <?php if ((float)$doc['total'] - (float)$doc['paid'] > 0.001): ?>
                 <div><strong>Balance due</strong><strong><?= money((float)$doc['total'] - (float)$doc['paid']) ?></strong></div>
+                <?php if (sls_on()): ?><div class="sls"><span>Balance in shillings (today's rate)</span><span><?= h(money_sls((float)$doc['total'] - (float)$doc['paid'])) ?></span></div><?php endif; ?>
                 <?php if (!empty($doc['due_date'])): ?><div><span>To be paid by</span><span><?= h(fmt_date($doc['due_date'])) ?></span></div><?php endif; ?>
             <?php endif; ?>
         </div>
@@ -169,6 +184,8 @@ if (!$doc) {
             <div><span>Subtotal</span><span><?= money($doc['subtotal']) ?></span></div>
             <?php if ((float)$doc['discount'] > 0): ?><div><span>Discount</span><span>− <?= money($doc['discount']) ?></span></div><?php endif; ?>
             <div class="grand"><span>TOTAL</span><span><?= money($doc['total']) ?></span></div>
+            <?php $docRate = (float)($doc['sls_rate'] ?? 0) ?: sls_rate(); ?>
+            <?php if ($docRate > 0 && setting('sls_show', '1') === '1'): ?><div class="sls"><span>Total in shillings <small>($1 = <?= h(number_format($docRate)) ?>)</small></span><span><?= h(money_sls($doc['total'], $docRate)) ?></span></div><?php endif; ?>
             <div><span>Paid (<?= h($doc['payment_method']) ?>)</span><span><?= money($doc['total']) ?></span></div>
         </div>
         <?php if ($doc['notes']): ?><p class="small">Note: <?= h($doc['notes']) ?></p><?php endif; ?>
@@ -194,6 +211,17 @@ if (!$doc) {
             <?= h($doc['description'] ?: ($doc['kind'] === 'goods' ? 'On credit' : 'Cash loan')) ?>
             <?php if ($doc['kind'] === 'money' && $doc['method']): ?><div class="small">Paid by <?= h($doc['method']) ?></div><?php endif; ?>
         </div>
+        <?php $loanLines = loan_items_of((int)$doc['id']); ?>
+        <?php if ($loanLines): ?>
+            <table style="margin-bottom:10px">
+                <thead><tr><th>Item</th><th>User / debtor</th><th>Details</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Total</th></tr></thead>
+                <tbody>
+                <?php foreach ($loanLines as $ln): ?>
+                    <tr><td><?= h($ln['item']) ?><?= $ln['category'] ? '<div class="small">' . h($ln['category']) . '</div>' : '' ?></td><td><?= h($ln['debtor'] ?? '') ?></td><td class="small"><?= h($ln['details'] ?? '') ?></td><td class="r"><?= h(rtrim(rtrim(number_format((float)$ln['qty'], 2), '0'), '.')) ?></td><td class="r"><?= money_cost($ln['unit_price']) ?></td><td class="r"><?= money($ln['total']) ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
         <table>
             <thead><tr><th>Payment date</th><th>Method</th><th>Note</th><th class="r">Amount</th></tr></thead>
             <tbody>

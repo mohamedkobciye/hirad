@@ -5,8 +5,10 @@ require_once __DIR__ . '/../components/loan_form.php';
 
 $id = get_int('id');
 $loan = q_row(
-    'SELECT l.*, u.name AS user, c.name AS customer_name, c.id_number
-     FROM loans l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN customers c ON c.id = l.customer_id WHERE l.id = ?',
+    'SELECT l.*, u.name AS user, c.name AS customer_name, c.id_number, lp.name AS account, lp.ptype, lb.name AS branch, lc.name AS category
+     FROM loans l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN customers c ON c.id = l.customer_id
+     LEFT JOIN loan_parties lp ON lp.id = l.party_id LEFT JOIN loan_branches lb ON lb.id = l.branch_id LEFT JOIN loan_categories lc ON lc.id = l.category_id
+     WHERE l.id = ?',
     [$id]
 );
 if (!$loan) {
@@ -15,9 +17,16 @@ if (!$loan) {
 }
 $payments = q_all('SELECT lp.*, u.name AS user FROM loan_payments lp LEFT JOIN users u ON u.id = lp.user_id WHERE lp.loan_id = ? ORDER BY lp.paid_at, lp.id', [$id]);
 
-// Other loans of the same person (same customer, or same phone number)
+$items = loan_items_of($id);
+
+// Other loans of the same account + branch, or of the same person (same customer, or same phone number)
 $others = [];
-if ($loan['customer_id'] || $loan['party_phone']) {
+if ($loan['party_id']) {
+    $others = q_all(
+        'SELECT * FROM loans WHERE id <> ? AND party_id = ? AND ' . ($loan['branch_id'] ? 'branch_id = ?' : 'branch_id IS NULL') . " ORDER BY (status = 'open') DESC, loan_date DESC LIMIT 15",
+        array_values(array_filter([$id, (int)$loan['party_id'], $loan['branch_id'] ? (int)$loan['branch_id'] : null], fn($v) => $v !== null))
+    );
+} elseif ($loan['customer_id'] || $loan['party_phone']) {
     $others = q_all(
         'SELECT * FROM loans WHERE id <> :id AND ((:cid IS NOT NULL AND customer_id = :cid) OR (:phone IS NOT NULL AND party_phone = :phone))
          ORDER BY (status = \'open\') DESC, loan_date DESC LIMIT 15',
@@ -33,7 +42,7 @@ foreach (array_merge([$loan], $others) as $o) {
 $customers = loan_customer_options();
 $reminder = loan_reminder_link($loan);
 
-render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $payments, $others, $personOwes, $customers, $reminder) {
+render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $payments, $items, $others, $personOwes, $customers, $reminder) {
     $dirs = loan_directions();
     $d = $dirs[$loan['direction']];
     $bal = loan_balance($loan);
@@ -81,6 +90,15 @@ render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $paym
         <div class="grow">
             <div class="muted small"><?= h($loan['loan_no']) ?> · <?= h($d['party']) ?></div>
             <h2><?= h($loan['party_name']) ?> <?= loan_direction_badge($loan['direction']) ?> <?= loan_status_badge($loan) ?></h2>
+            <?php if ($loan['party_id']): ?>
+                <div class="loan-acct">
+                    <?= loan_party_type_badge((string)$loan['ptype']) ?>
+                    <a class="link strong" href="index.php?page=loan_register&party=<?= (int)$loan['party_id'] ?><?= $loan['branch_id'] ? '&branch=' . (int)$loan['branch_id'] : '' ?>&status=all"><?= icon('store') ?> <?= h($loan['account']) ?><?= $loan['branch'] ? ' — ' . h($loan['branch']) . ' branch' : '' ?> · register</a>
+                    <?php if ($loan['category']): ?><span class="badge badge-slate"><?= h($loan['category']) ?></span><?php endif; ?>
+                </div>
+            <?php elseif ($loan['category']): ?>
+                <div class="loan-acct"><span class="badge badge-slate"><?= h($loan['category']) ?></span></div>
+            <?php endif; ?>
             <div class="muted">
                 <?= $loan['party_phone'] ? '<a class="link" href="tel:' . h($loan['party_phone']) . '">' . h($loan['party_phone']) . '</a>' : 'No phone' ?>
                 <?php if ($loan['customer_id']): ?> · <a class="link" href="index.php?page=customer_view&id=<?= (int)$loan['customer_id'] ?>"><?= icon('user') ?> Customer page</a><?php endif; ?>
@@ -103,6 +121,41 @@ render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $paym
     <div class="loan-progress" title="<?= $pct ?>% paid"><span style="width: <?= $pct ?>%"></span><em><?= $pct ?>% paid</em></div>
 
     <div class="grid grid-3-1">
+        <div class="stack">
+        <?php if ($items): ?>
+            <?php
+            $byCat = [];
+            foreach ($items as $it) {
+                $byCat[$it['category'] ?? 'Other'][] = $it;
+            }
+            $qtyAll = array_sum(array_map(fn($i) => (float)$i['qty'], $items));
+            ?>
+            <div class="card">
+                <div class="card-head"><h3><?= icon('layers') ?> Items</h3><span class="muted small"><?= count($items) ?> line(s)</span></div>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead><tr><th>#</th><th>Item</th><th>User / debtor</th><th>Details / pages</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th></tr></thead>
+                        <?php foreach ($byCat as $cat => $lines): ?>
+                            <tbody>
+                            <tr class="li-cat-row"><td colspan="7"><?= h($cat) ?></td></tr>
+                            <?php foreach ($lines as $n => $it): ?>
+                                <tr>
+                                    <td class="muted"><?= $n + 1 ?></td>
+                                    <td class="strong"><?= h($it['item']) ?></td>
+                                    <td><?= h($it['debtor'] ?? '') ?: '<span class="muted">—</span>' ?></td>
+                                    <td class="muted"><?= h($it['details'] ?? '') ?></td>
+                                    <td class="num"><?= h(rtrim(rtrim(number_format((float)$it['qty'], 2), '0'), '.')) ?></td>
+                                    <td class="num"><?= money_cost($it['unit_price']) ?></td>
+                                    <td class="num strong"><?= money($it['total']) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        <?php endforeach; ?>
+                        <tfoot><tr class="grand"><td colspan="4" class="num">Total</td><td class="num"><?= h(rtrim(rtrim(number_format($qtyAll, 2), '0'), '.')) ?></td><td></td><td class="num"><?= money(array_sum(array_column($items, 'total'))) ?></td></tr></tfoot>
+                    </table>
+                </div>
+            </div>
+        <?php endif; ?>
         <div class="card">
             <div class="card-head"><h3><?= icon('money') ?> Payments</h3><span class="muted small"><?= count($payments) ?> payment(s)</span></div>
             <?php if (!$payments): ?>
@@ -142,12 +195,15 @@ render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $paym
             <?php endif; ?>
         </div>
 
+        </div>
+
         <div class="stack">
             <div class="card">
                 <div class="card-head"><h3>Details</h3></div>
                 <dl class="dl">
                     <dt>Loan no.</dt><dd class="mono"><?= h($loan['loan_no']) ?></dd>
                     <dt>Type</dt><dd><?= h($d['long']) ?></dd>
+                    <?php if ($loan['category']): ?><dt>Category</dt><dd><?= h($loan['category']) ?></dd><?php endif; ?>
                     <dt>What</dt><dd><?= $loan['kind'] === 'goods' ? 'Goods / service on credit' : 'Money · ' . h($loan['method'] ?? '') ?></dd>
                     <dt>Loan date</dt><dd><?= h(fmt_date($loan['loan_date'])) ?></dd>
                     <dt>Due date</dt><dd class="<?= $late > 0 ? 'text-red' : '' ?>"><?= h(fmt_date($loan['due_date'])) ?></dd>
@@ -158,7 +214,7 @@ render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $paym
             </div>
 
             <div class="card">
-                <div class="card-head"><h3><?= icon('user') ?> This person</h3></div>
+                <div class="card-head"><h3><?= icon($loan['party_id'] ? 'store' : 'user') ?> <?= $loan['party_id'] ? 'This ' . ($loan['branch'] ? 'branch' : 'account') : 'This person' ?></h3></div>
                 <div class="card-body sum-lines">
                     <div><span>Owes us (all loans)</span><span class="<?= $personOwes['given'] > 0 ? 'text-red strong' : '' ?>"><?= money($personOwes['given']) ?></span></div>
                     <div><span>We owe them</span><span class="strong"><?= money($personOwes['taken']) ?></span></div>
@@ -173,7 +229,7 @@ render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $paym
                         <?php endforeach; ?>
                     </ul>
                 <?php else: ?>
-                    <p class="card-body muted small" style="padding-top:0">No other loans for this person.</p>
+                    <p class="card-body muted small" style="padding-top:0">No other loans for this <?= $loan['party_id'] ? ($loan['branch'] ? 'branch' : 'account') : 'person' ?>.</p>
                 <?php endif; ?>
             </div>
         </div>
@@ -181,10 +237,10 @@ render_layout('Loan ' . $loan['loan_no'], 'loans', function () use ($loan, $paym
 
     <?php if ($isOpen): ?><?php loan_pay_modal($loan); ?><?php endif; ?>
 
-    <?php modal_start('loan-edit', 'Edit ' . $loan['loan_no']); ?>
+    <?php modal_start('loan-edit', 'Edit ' . $loan['loan_no'], 'modal-xl'); ?>
     <form method="post" action="actions/loan.php" class="modal-body" data-loan-form autocomplete="off">
         <?= csrf_field() ?><input type="hidden" name="op" value="update"><input type="hidden" name="id" value="<?= (int)$loan['id'] ?>">
-        <?php loan_form_fields($loan, $customers, true); ?>
+        <?php loan_form_fields($loan, $customers, true, $items); ?>
         <?php if ((float)$loan['paid'] > 0): ?><p class="hint"><?= icon('info') ?> <?= money($loan['paid']) ?> is already paid, so the amount cannot go below that.</p><?php endif; ?>
         <div class="modal-foot"><button type="button" class="btn btn-light" data-modal-close>Cancel</button><button class="btn btn-primary">Save changes</button></div>
     </form>

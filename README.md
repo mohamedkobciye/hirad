@@ -7,12 +7,12 @@ PHP/MySQL system for **HIRAD Printing And Technology**: printing, stationery and
 ## Install on your computer (XAMPP)
 
 1. Start **Apache** and **MySQL** in the XAMPP Control Panel.
-2. Open **http://localhost/hirad/install.php**. The XAMPP values are already filled in (database `orbittech`). Choose an admin password and click **Install now**.
+2. Open **http://localhost/hirad/install.php**. The XAMPP values are already filled in (database `hirad`). Choose an admin password and click **Install now**.
    Tick "load demo data" if you want sample products, sales, credit sales and loans to practise with.
 3. Sign in at **http://localhost/hirad/** with the admin username and password you chose.
    The demo data adds two Sales Staff accounts: `staff / staff123` and `sales / sales123`.
 
-Manual install instead: create the database `orbittech` in phpMyAdmin and import `database.sql` (plus `docs/demo_data.sql` if you want the demo data).
+Manual install instead: create the database `hirad` in phpMyAdmin and import `database.sql` (plus `docs/demo_data.sql` if you want the demo data).
 If your MySQL has a password, set it in `config/config.php`.
 
 **Upgrading from Gaadhsiiye Tech or Orbit Tech?** Point `config/db_config.php` (or `config/config.php`) at the old database and open the system: the database is upgraded automatically (version 8). The shop name, tagline and receipt footer change to HIRAD only if they still have the old default wording. Repair jobs are no longer used — the old repair tables are left in the database untouched, technician accounts become Sales Staff, and "spare parts" categories become accessories.
@@ -22,7 +22,7 @@ If your MySQL has a password, set it in `config/config.php`.
 Requirements: **PHP 8.1 or newer**, **MySQL or MariaDB**, Apache or LiteSpeed (almost all shared hosting).
 
 1. **Create the database.** In the control panel, open **MySQL Databases**:
-   create a database (e.g. `abcd_orbittech`) and a user with a strong password, then add the user to the database with **ALL PRIVILEGES**. Write the three values down.
+   create a database (e.g. `abcd_hirad`) and a user with a strong password, then add the user to the database with **ALL PRIVILEGES**. Write the three values down.
 2. **Set the PHP version.** Under **Select PHP Version**, choose 8.1, 8.2 or 8.3 and make sure `pdo_mysql` and `mbstring` are ticked.
 3. **Upload.** In **File Manager**, open `public_html` (or a subfolder such as `public_html/shop`), upload the zip of this folder, then right-click → **Extract**. Turn on "Show hidden files" in File Manager and check that the `.htaccess` files are there.
 4. **Install.** Open `https://yourdomain.com/install.php` (or `/shop/install.php`). Enter the database name, user and password, and choose **your own admin username and password**. After that the installer locks itself.
@@ -137,4 +137,4 @@ The logo files were drawn from the HIRAD sign (green wordmark with the rainbow s
 
 ## Backup
 
-Every week: **Shop Settings → Backup & start fresh → Download backup (.sql)**, or in phpMyAdmin select the `orbittech` database, then **Export** → Go.
+Every week: **Shop Settings → Backup & start fresh → Download backup (.sql)**, or in phpMyAdmin select the `hirad` database, then **Export** → Go.

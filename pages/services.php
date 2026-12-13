@@ -216,6 +216,9 @@ render_layout('Copy, Print & Services', 'services', function () use (
             const groups = <?= json_encode(array_map(fn($g) => ['label' => $g['label'], 'tone' => $g['tone'], 'icon' => icon($g['icon'])], $groups), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
             const cur = APP.currency;
             const fmt = n => cur + (Math.round(n * 100) / 100).toFixed(2);
+            const sls = n => APP.slsFmt(n);
+            const both = n => esc(fmt(n)) + (sls(n) ? '<span class="sls-sub">' + esc(sls(n)) + '</span>' : '');
+            const bothTxt = n => fmt(n) + (sls(n) ? ' (' + sls(n) + ')' : '');
             const grid = document.getElementById('svcGrid');
             const search = document.getElementById('svcSearch');
             const lines = document.getElementById('svcLines');
@@ -233,7 +236,7 @@ render_layout('Copy, Print & Services', 'services', function () use (
                     return `<button type="button" class="pos-item svc-item svc-${esc(g.tone)}" data-id="${s.id}">
                         <span class="pos-item-top"><span class="pi-icon">${g.icon}</span><span class="pi-stock svc-unit">per ${esc(s.unit)}</span></span>
                         <strong>${esc(s.name)}</strong><small>${esc(g.label)}</small>
-                        <span class="pi-price">${p > 0 ? fmt(p) + '<em>/' + esc(s.unit) + '</em>' : '<em class="svc-noprice">no price — type it</em>'}</span>
+                        <span class="pi-price">${p > 0 ? fmt(p) + '<em>/' + esc(s.unit) + '</em>' + (sls(p) ? '<em class="pi-sls">' + esc(sls(p)) + '</em>' : '') : '<em class="svc-noprice">no price — type it</em>'}</span>
                     </button>`;
                 }).join('');
                 document.getElementById('svcEmpty').classList.toggle('hidden', list.length > 0);
@@ -272,19 +275,19 @@ render_layout('Copy, Print & Services', 'services', function () use (
                     const q = Math.max(1, parseInt(qi.value || '1', 10));
                     if (document.activeElement !== qi) qi.value = q;
                     const pr = Math.max(0, parseFloat(l.querySelector('input[name="price[]"]').value || '0'));
-                    l.querySelector('.cl-total').textContent = fmt(q * pr);
+                    l.querySelector('.cl-total').innerHTML = both(q * pr);
                     l.querySelector('.cl-name small').textContent = q + ' ' + plural(l.dataset.unit, q) + ' × ' + fmt(pr);
                     sub += q * pr;
                 });
                 const disc = Math.min(sub, Math.max(0, parseFloat(document.getElementById('sDiscount').value || '0')));
                 const total = sub - disc;
-                document.getElementById('sSubtotal').textContent = fmt(sub);
-                document.getElementById('sTotal').textContent = fmt(total);
+                document.getElementById('sSubtotal').innerHTML = both(sub);
+                document.getElementById('sTotal').innerHTML = both(total);
                 const given = document.getElementById('sGiven');
                 const cl = document.getElementById('sChange');
                 if (given.value === '' || !sub) { cl.textContent = ''; cl.className = 'change-line'; }
-                else if (+given.value >= total) { cl.textContent = 'Change to give back: ' + fmt(+given.value - total); cl.className = 'change-line ok'; }
-                else { cl.textContent = 'Not enough: ' + fmt(total - +given.value) + ' more needed'; cl.className = 'change-line warn'; }
+                else if (+given.value >= total) { cl.textContent = 'Change to give back: ' + bothTxt(+given.value - total); cl.className = 'change-line ok'; }
+                else { cl.textContent = 'Not enough: ' + bothTxt(total - +given.value) + ' more needed'; cl.className = 'change-line warn'; }
                 const has = !!lines.querySelector('.cart-line');
                 document.getElementById('svcCartEmpty').classList.toggle('hidden', has);
                 document.getElementById('svcSubmit').disabled = !has;

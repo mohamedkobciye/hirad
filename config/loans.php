@@ -177,3 +177,155 @@ function credit_sale_reminder_link(array $sale): string
         . '. Mahadsanid — ' . shop_name();
     return wa_link($sale['phone'], $msg);
 }
+
+/*
+ |--------------------------------------------------------------------------
+ | Loan accounts (institutions, companies, personal accounts) and branches
+ |--------------------------------------------------------------------------
+ | e.g. Orbit International College → Hargeisa, Burco, Berbera.
+ | A loan can belong to one account + branch, carry a category (Examination,
+ | Books, ID Cards…) and item lines (item · user / debtor · details / pages ·
+ | qty × unit price). The Loan Register shows them grouped like the paper
+ | debt register: one section per category with subtotals, then a summary.
+ */
+
+function loan_party_types(): array
+{
+    return [
+        'institution' => ['label' => 'Institution', 'plural' => 'Institutions', 'icon' => 'store', 'tone' => 'green'],
+        'company' => ['label' => 'Company', 'plural' => 'Companies', 'icon' => 'handshake', 'tone' => 'blue'],
+        'personal' => ['label' => 'Personal', 'plural' => 'Personal accounts', 'icon' => 'user', 'tone' => 'violet'],
+    ];
+}
+
+function loan_party_type_badge(string $type): string
+{
+    $t = loan_party_types()[$type] ?? loan_party_types()['institution'];
+    return badge($t['label'], $t['tone']);
+}
+
+/** Colours a category header can have (the register's coloured bars). */
+function loan_category_tones(): array
+{
+    return ['green' => 'Green', 'orange' => 'Orange', 'blue' => 'Blue', 'teal' => 'Teal', 'violet' => 'Violet', 'amber' => 'Amber', 'red' => 'Red', 'slate' => 'Grey'];
+}
+
+function loan_categories_list(bool $activeOnly = true): array
+{
+    try {
+        return q_all('SELECT * FROM loan_categories' . ($activeOnly ? ' WHERE active = 1' : '') . ' ORDER BY sort, name');
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** Accounts with their branches: [id => party + ['branches' => [...]]]. */
+function loan_parties_list(bool $activeOnly = true): array
+{
+    $out = [];
+    try {
+        foreach (q_all('SELECT * FROM loan_parties' . ($activeOnly ? ' WHERE active = 1' : '') . ' ORDER BY FIELD(ptype, \'institution\', \'company\', \'personal\'), name') as $p) {
+            $out[(int)$p['id']] = $p + ['branches' => []];
+        }
+        if ($out) {
+            foreach (q_all('SELECT * FROM loan_branches' . ($activeOnly ? ' WHERE active = 1' : '') . ' ORDER BY name') as $b) {
+                if (isset($out[(int)$b['party_id']])) {
+                    $out[(int)$b['party_id']]['branches'][] = $b;
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        return [];
+    }
+    return $out;
+}
+
+/** "Orbit International College — Hargeisa" (the name saved on the loan). */
+function loan_account_name(string $party, ?string $branch): string
+{
+    return $branch !== null && $branch !== '' ? $party . ' — ' . $branch : $party;
+}
+
+/** Item lines of a loan, in order, with the category name. */
+function loan_items_of(int $loanId): array
+{
+    try {
+        return q_all('SELECT li.*, c.name AS category, c.tone, c.sort AS cat_sort FROM loan_items li LEFT JOIN loan_categories c ON c.id = li.category_id WHERE li.loan_id = ? ORDER BY li.sort, li.id', [$loanId]);
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Item lines typed in the loan form (li_item[], li_category[], li_debtor[], li_details[], li_qty[], li_price[]).
+ * Empty lines are skipped. Returns the lines and their total.
+ */
+function loan_items_from_post(?int $defaultCategory): array
+{
+    $items = [];
+    $sum = 0.0;
+    $names = (array)($_POST['li_item'] ?? []);
+    $valid = array_map('intval', array_column(loan_categories_list(false), 'id'));
+    foreach ($names as $i => $raw) {
+        $item = mb_substr(trim((string)$raw), 0, 150);
+        $qty = round(max(0, (float)(is_numeric($_POST['li_qty'][$i] ?? null) ? $_POST['li_qty'][$i] : 0)), 2);
+        $price = round(max(0, (float)(is_numeric($_POST['li_price'][$i] ?? null) ? $_POST['li_price'][$i] : 0)), 4);
+        if ($item === '' && $qty * $price <= 0) {
+            continue;
+        }
+        if ($item === '') {
+            fail('Line ' . ($i + 1) . ': write what the item is (e.g. Exam papers, ID card).');
+        }
+        if ($qty <= 0) {
+            fail('Line ' . ($i + 1) . ' (' . $item . '): the quantity must be more than 0.');
+        }
+        $cat = (int)($_POST['li_category'][$i] ?? 0);
+        $cat = in_array($cat, $valid, true) ? $cat : $defaultCategory;
+        $total = round($qty * $price, 2);
+        $sum += $total;
+        $items[] = [
+            'category_id' => $cat,
+            'item' => $item,
+            'debtor' => ($d = mb_substr(trim((string)($_POST['li_debtor'][$i] ?? '')), 0, 150)) !== '' ? $d : null,
+            'details' => ($t = mb_substr(trim((string)($_POST['li_details'][$i] ?? '')), 0, 255)) !== '' ? $t : null,
+            'qty' => $qty,
+            'unit_price' => $price,
+            'total' => $total,
+        ];
+    }
+    return [$items, round($sum, 2)];
+}
+
+/** Replace the item lines of a loan. */
+function loan_save_items(int $loanId, array $items): void
+{
+    q('DELETE FROM loan_items WHERE loan_id = ?', [$loanId]);
+    foreach (array_values($items) as $n => $it) {
+        q('INSERT INTO loan_items (loan_id, category_id, item, debtor, details, qty, unit_price, total, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$loanId, $it['category_id'], $it['item'], $it['debtor'], $it['details'], $it['qty'], $it['unit_price'], $it['total'], $n]);
+    }
+}
+
+/** The 3 tabs at the top of Loans & Credit. */
+function loans_tabs(string $active): void
+{
+    try {
+        $loanN = (int)q_val("SELECT COUNT(*) FROM loans WHERE status = 'open'");
+        $acctN = (int)q_val('SELECT COUNT(*) FROM loan_parties WHERE active = 1');
+        $credit = q_row('SELECT COUNT(*) n, COUNT(CASE WHEN due_date < CURDATE() THEN 1 END) late_n FROM sales WHERE paid < total');
+    } catch (Throwable $e) {
+        $loanN = $acctN = 0;
+        $credit = ['n' => 0, 'late_n' => 0];
+    }
+    $tabs = [
+        'loans' => ['index.php?page=loans', 'money', 'Loans (deyn)', $loanN, false],
+        'accounts' => ['index.php?page=loan_accounts', 'store', 'Institutions & branches', $acctN, false],
+        'credit' => ['index.php?page=loans&tab=credit', 'credit', 'Credit sales', (int)$credit['n'], (int)$credit['late_n'] > 0],
+    ];
+    echo '<div class="seg-tabs">';
+    foreach ($tabs as $k => [$href, $ico, $label, $n, $late]) {
+        echo '<a class="seg-tab' . ($k === $active ? ' active' : '') . '" href="' . h($href) . '">' . icon($ico) . ' ' . h($label)
+            . '<span class="seg-n' . ($late ? ' late' : '') . '">' . (int)$n . '</span></a>';
+    }
+    echo '</div>';
+}

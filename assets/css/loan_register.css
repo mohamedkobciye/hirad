@@ -1,0 +1,48 @@
+/* Loan Register — same look as the paper / Excel debt register */
+.lr { --lr-dark: #1b4a3a; --lr-head: #24785a; --lr-band: #eef4f0; background: #fff; color: #1f2937; font-size: 13px; }
+.lr-title { background: var(--lr-dark); color: #fff; text-align: center; font-weight: 800; font-size: 19px; letter-spacing: .02em; padding: 11px 10px; }
+.lr-sub { text-align: center; font-style: italic; color: #55607a; font-size: 11.5px; padding: 7px 8px 14px; }
+.lr-empty { text-align: center; color: #64748b; padding: 30px 10px; }
+.lr-branch { background: #dbe9e1; color: var(--lr-dark); font-weight: 800; padding: 7px 8px; margin: 16px 0 0; letter-spacing: .02em; border-left: 5px solid var(--lr-dark); }
+.lr-cat { color: #fff; font-weight: 700; padding: 8px 8px; margin-top: 14px; font-size: 13px; letter-spacing: .02em; }
+.lr-green { background: var(--lr-head); }
+.lr-orange { background: #c4691f; }
+.lr-blue { background: #1f6fb2; }
+.lr-teal { background: #0f8a8a; }
+.lr-violet { background: #6d3fc6; }
+.lr-amber { background: #c48a0a; }
+.lr-red { background: #c0392b; }
+.lr-slate { background: #5b6678; }
+.lr-table, .lr-summary { width: 100%; border-collapse: collapse; }
+.lr-table th, .lr-summary thead tr:last-child th { background: var(--lr-band); color: var(--lr-dark); font-weight: 700; font-size: 11.5px; text-align: left; padding: 5px 8px; border-bottom: 1px solid #d5e2da; white-space: nowrap; }
+.lr-table td, .lr-summary td { padding: 5px 8px; border-bottom: 1px dotted #d9dee6; vertical-align: top; }
+.lr-table { table-layout: fixed; }
+.lr-table th:nth-child(1) { width: 6%; } .lr-table th:nth-child(2) { width: 11%; } .lr-table th:nth-child(3) { width: 20%; }
+.lr-table th:nth-child(4) { width: 16%; } .lr-table th:nth-child(5) { width: 19%; } .lr-table th:nth-child(6) { width: 9%; }
+.lr-table th:nth-child(7) { width: 10%; } .lr-table th:nth-child(8) { width: 9%; }
+.lr-table td { overflow-wrap: anywhere; }
+.lr-table tbody tr:nth-child(even) td { background: #f8faf9; }
+.lr-table .c { text-align: center; }
+.lr .r { text-align: right; white-space: nowrap; }
+.lr .nowrap { white-space: nowrap; }
+.lr-no { font-size: 10.5px; color: #7b8496; }
+.lr-no a { color: inherit; text-decoration: underline dotted; }
+.lr-closed td { color: #8a93a3; }
+.lr-table tfoot td, .lr-summary .lr-grand td { background: var(--lr-dark); color: #fff; font-weight: 800; border: 0; }
+.lr-summary { width: auto; min-width: 48%; margin-top: 16px; }
+.lr-summary .lr-sum-head { background: #f0a24a; color: #fff; text-align: left; font-weight: 800; padding: 6px 8px; letter-spacing: .02em; }
+.lr-summary tfoot td { font-weight: 700; }
+.lr-summary .lr-bal td { background: #fff4e5; color: #8a4b08; font-weight: 800; }
+.lr-summary td small { display: block; font-size: 10.5px; font-weight: 600; opacity: .85; }
+.lr-account { min-width: 70%; }
+
+@media print {
+  .lr { font-size: 11px; }
+  .lr-title, .lr-cat, .lr-branch, .lr-table th, .lr-table tfoot td, .lr-summary th, .lr-summary .lr-grand td, .lr-summary .lr-bal td, .lr-table tbody tr:nth-child(even) td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .lr-cat, .lr-table thead { break-after: avoid; }
+  .lr-table tr, .lr-summary { break-inside: avoid; }
+  .lr-no a { text-decoration: none; }
+}
+@media (max-width: 760px) {
+  .lr-summary, .lr-account { min-width: 100%; }
+}

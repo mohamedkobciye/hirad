@@ -41,8 +41,9 @@ function save_count(string $date): void
     $rate = post_float('sls_rate');
     q('UPDATE daily_sheets SET zd = :zd, zk = :zk, ed = :ed, ek = :ek, dh = :dh, kh = :kh, sls_rate = :rate, notes = :notes WHERE sheet_date = :d',
         $vals + ['rate' => $rate > 0 ? $rate : null, 'notes' => post_nullable('notes', 2000), 'd' => $date]);
-    if ($rate > 0) {
-        q("INSERT INTO settings (skey, svalue) VALUES ('sls_rate', ?) ON DUPLICATE KEY UPDATE svalue = VALUES(svalue)", [(string)$rate]);
+    if ($rate > 0 && $date === date('Y-m-d')) {
+        // Today's Daily Sheet rate becomes the shop rate (only when it changed; an old day never overwrites it)
+        sls_set_rate($rate, 'daily sheet');
     }
 }
 
