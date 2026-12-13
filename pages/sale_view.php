@@ -92,9 +92,13 @@ render_layout('Invoice ' . $sale['invoice_no'], 'sales', function () use ($sale,
                         <tr><td colspan="4" class="num">Discount</td><td class="num">− <?= money($sale['discount']) ?></td></tr>
                     <?php endif; ?>
                     <tr class="grand"><td colspan="4" class="num">Total</td><td class="num"><?= money($sale['total']) ?></td></tr>
+                    <?php $saleRate = (float)($sale['sls_rate'] ?? 0); ?>
+                    <?php if (($saleRate > 0 || sls_on()) && setting('sls_show', '1') === '1'): ?>
+                        <tr><td colspan="4" class="num muted">In shillings <small>($1 = <?= h(number_format($saleRate ?: sls_rate())) ?><?= $saleRate > 0 ? '' : ', today' ?>)</small></td><td class="num strong"><?= h(money_sls($sale['total'], $saleRate ?: null)) ?></td></tr>
+                    <?php endif; ?>
                     <tr><td colspan="4" class="num">Paid</td><td class="num text-green"><?= money($sale['paid']) ?></td></tr>
                     <?php if ($balance > 0): ?>
-                        <tr><td colspan="4" class="num">Balance due</td><td class="num text-red strong"><?= money($balance) ?></td></tr>
+                        <tr><td colspan="4" class="num">Balance due</td><td class="num text-red strong"><?= money($balance) ?><?= sls_on() ? sls_sub($balance) : '' ?></td></tr>
                     <?php endif; ?>
                     </tfoot>
                 </table>

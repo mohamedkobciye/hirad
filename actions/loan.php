@@ -7,7 +7,7 @@ require_roles('admin', 'staff');
 $back = '../index.php?page=loans';
 $today = date('Y-m-d');
 
-/** Read the person, amount and dates from the add / edit form (shared by create and update). */
+/** Read the person / account, items, amount and dates from the add / edit form (shared by create and update). Returns [data, items]. */
 function loan_form_data(string $direction, string $back): array
 {
     $today = date('Y-m-d');
@@ -21,9 +21,6 @@ function loan_form_data(string $direction, string $back): array
         'due_date' => post_date('due_date') ?: null,
         'notes' => post_nullable('notes', 2000),
     ];
-    if ($data['amount'] <= 0) {
-        fail('Enter an amount greater than 0.', $back);
-    }
     if ($data['loan_date'] === '' || $data['loan_date'] > $today) {
         fail('Choose the loan date (today or earlier).', $back);
     }
@@ -31,7 +28,74 @@ function loan_form_data(string $direction, string $back): array
         fail('The due date cannot be before the loan date.', $back);
     }
 
-    // The other person: an existing customer, or a name / phone typed in
+    // Category of the whole loan (Examination, Books, ID Cards…)
+    $catId = post_id_or_null('category_id');
+    if ($catId && !q_val('SELECT id FROM loan_categories WHERE id = ?', [$catId])) {
+        $catId = null;
+    }
+
+    // Item lines: when there are any, the amount is their total
+    [$items, $itemsTotal] = loan_items_from_post($catId);
+    if ($items) {
+        $data['amount'] = $itemsTotal;
+        if ($catId === null) {
+            $catId = $items[0]['category_id']; // the loan takes the category of its first line
+        }
+    }
+    if ($data['amount'] <= 0) {
+        fail('Enter an amount greater than 0' . ($items ? ' (the item lines add up to $0 — fill in the unit prices)' : '') . '.', $back);
+    }
+    $data['category_id'] = $catId;
+
+    if (post_string('who_type', 10) === 'account') {
+        // An institution / company / personal account, with an optional branch
+        $data['customer_id'] = null;
+        $raw = post_string('party_id', 10);
+        if ($raw === 'new') {
+            $pname = post_string('new_party_name', 150);
+            if ($pname === '') {
+                fail('Write the name of the new account (institution, company or person).', $back);
+            }
+            $ptype = post_string('new_party_type', 12);
+            $ptype = array_key_exists($ptype, loan_party_types()) ? $ptype : 'institution';
+            $partyId = (int)q_val('SELECT id FROM loan_parties WHERE name = ?', [$pname]);
+            if (!$partyId) {
+                q('INSERT INTO loan_parties (name, ptype, phone) VALUES (?, ?, ?)', [$pname, $ptype, post_nullable('new_party_phone', 50)]);
+                $partyId = (int)db()->lastInsertId();
+            }
+        } else {
+            $partyId = (int)$raw;
+        }
+        $party = $partyId > 0 ? q_row('SELECT * FROM loan_parties WHERE id = ?', [$partyId]) : null;
+        if (!$party) {
+            fail('Choose the institution / company account (or pick “+ New account…”).', $back);
+        }
+        $branch = null;
+        $rawB = post_string('branch_id', 10);
+        if ($rawB === 'new') {
+            $bname = post_string('new_branch_name', 120);
+            if ($bname !== '') {
+                q('INSERT IGNORE INTO loan_branches (party_id, name) VALUES (?, ?)', [$partyId, $bname]);
+                $branch = q_row('SELECT * FROM loan_branches WHERE party_id = ? AND name = ?', [$partyId, $bname]);
+            }
+        } elseif ((int)$rawB > 0) {
+            $branch = q_row('SELECT * FROM loan_branches WHERE id = ? AND party_id = ?', [(int)$rawB, $partyId]);
+            if (!$branch) {
+                fail('That branch does not belong to ' . $party['name'] . '.', $back);
+            }
+        } elseif ((int)q_val('SELECT COUNT(*) FROM loan_branches WHERE party_id = ? AND active = 1', [$partyId]) > 0) {
+            fail('Choose which branch of ' . $party['name'] . ' this loan is for.', $back);
+        }
+        $data['party_id'] = $partyId;
+        $data['branch_id'] = $branch ? (int)$branch['id'] : null;
+        $data['party_name'] = loan_account_name($party['name'], $branch['name'] ?? null);
+        $data['party_phone'] = ($branch['phone'] ?? null) ?: ($party['phone'] ?: null);
+        return [$data, $items];
+    }
+
+    // One person: an existing customer, or a name / phone typed in
+    $data['party_id'] = null;
+    $data['branch_id'] = null;
     $customerId = post_id_or_null('customer_id');
     $name = post_string('party_name', 150);
     $phone = post_string('party_phone', 50);
@@ -52,7 +116,7 @@ function loan_form_data(string $direction, string $back): array
         $data['party_name'] = $name;
         $data['party_phone'] = $phone !== '' ? $phone : null;
     }
-    return $data;
+    return [$data, $items];
 }
 
 switch ($op) {
@@ -60,11 +124,12 @@ switch ($op) {
         $direction = post_string('direction', 10) === 'taken' ? 'taken' : 'given';
         try {
             $pdo->beginTransaction();
-            $data = loan_form_data($direction, $back);
-            q('INSERT INTO loans (direction, kind, customer_id, party_name, party_phone, description, amount, method, loan_date, due_date, notes, user_id)
-               VALUES (:direction, :kind, :customer_id, :party_name, :party_phone, :description, :amount, :method, :loan_date, :due_date, :notes, :user_id)',
+            [$data, $items] = loan_form_data($direction, $back);
+            q('INSERT INTO loans (direction, kind, customer_id, party_id, branch_id, category_id, party_name, party_phone, description, amount, method, loan_date, due_date, notes, user_id)
+               VALUES (:direction, :kind, :customer_id, :party_id, :branch_id, :category_id, :party_name, :party_phone, :description, :amount, :method, :loan_date, :due_date, :notes, :user_id)',
                 $data + ['direction' => $direction, 'user_id' => user_id()]);
             $id = (int)$pdo->lastInsertId();
+            loan_save_items($id, $items);
             $loanNo = 'LN-' . str_pad((string)$id, 6, '0', STR_PAD_LEFT);
             q('UPDATE loans SET loan_no = ? WHERE id = ?', [$loanNo, $id]);
             $pdo->commit();
@@ -85,14 +150,25 @@ switch ($op) {
             fail('Loan not found.', $back);
         }
         $viewBack = '../index.php?page=loan_view&id=' . $id;
-        $data = loan_form_data($loan['direction'], $viewBack);
-        if ($data['amount'] + 0.001 < (float)$loan['paid']) {
-            fail('The amount cannot be less than what has already been paid (' . money($loan['paid']) . ').', $viewBack);
+        try {
+            $pdo->beginTransaction();
+            [$data, $items] = loan_form_data($loan['direction'], $viewBack);
+            if ($data['amount'] + 0.001 < (float)$loan['paid']) {
+                throw new RuntimeException('The amount cannot be less than what has already been paid (' . money($loan['paid']) . ').');
+            }
+            q('UPDATE loans SET kind = :kind, customer_id = :customer_id, party_id = :party_id, branch_id = :branch_id, category_id = :category_id,
+                    party_name = :party_name, party_phone = :party_phone, description = :description,
+                    amount = :amount, method = :method, loan_date = :loan_date, due_date = :due_date, notes = :notes WHERE id = :id',
+                $data + ['id' => $id]);
+            loan_save_items($id, $items);
+            recalc_loan($id);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            fail($e instanceof RuntimeException ? $e->getMessage() : 'Could not save the loan: ' . $e->getMessage(), $viewBack);
         }
-        q('UPDATE loans SET kind = :kind, customer_id = :customer_id, party_name = :party_name, party_phone = :party_phone, description = :description,
-                amount = :amount, method = :method, loan_date = :loan_date, due_date = :due_date, notes = :notes WHERE id = :id',
-            $data + ['id' => $id]);
-        recalc_loan($id);
         $changed = abs((float)$loan['amount'] - $data['amount']) > 0.001 ? ' Amount ' . money($loan['amount']) . ' → ' . money($data['amount']) . '.' : '';
         ok($loan['loan_no'] . ' updated.' . $changed, $viewBack);
 

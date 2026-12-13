@@ -96,7 +96,7 @@ $isLocal = in_array(strtolower(explode(':', isset($_SERVER['HTTP_HOST']) ? $_SER
 $v = array(
     'db_host' => $isLocal ? '127.0.0.1' : 'localhost',
     'db_port' => '3306',
-    'db_name' => $isLocal ? 'orbittech' : '',
+    'db_name' => $isLocal ? 'hirad' : '',
     'db_user' => $isLocal ? 'root' : '',
     'db_pass' => '',
     'admin_name' => 'Administrator',
@@ -172,7 +172,7 @@ if (!$locked && $phpOk && $pdoOk && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->exec('USE `' . str_replace('`', '', $v['db_name']) . '`');
             } catch (Exception $ex2) {
                 $pdo = null;
-                $errors[] = 'Could not connect to the database. Check the name, user and password (on hosting, the name and user usually start with your account prefix, e.g. abcd_orbittech). Details: ' . $ex->getMessage();
+                $errors[] = 'Could not connect to the database. Check the name, user and password (on hosting, the name and user usually start with your account prefix, e.g. abcd_hirad). Details: ' . $ex->getMessage();
             }
         }
 

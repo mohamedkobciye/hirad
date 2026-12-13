@@ -364,6 +364,8 @@ function page_roles(): array
         'loans' => $all,
         'loan_view' => $all,
         'loan_report' => ['admin'],
+        'loan_accounts' => $all,
+        'loan_register' => $all,
         'reports' => ['admin'],
         'stock_report' => ['admin'],
         'users' => ['admin'],
@@ -457,6 +459,76 @@ function money_cost(float|int|string|null $amount): string
     $sym = setting('currency', '$');
     $s = rtrim(number_format(abs($amount), 4), '0');
     return ($amount < 0 ? '-' : '') . $sym . $s;
+}
+
+/* =========================================================================
+ |  Somaliland Shilling (prices are kept in US dollars; shillings are shown
+ |  using the latest rate the admin entered in Shop Settings)
+ * ========================================================================= */
+
+/** Current rate: shillings for $1 (0 = not set yet). */
+function sls_rate(): float
+{
+    return max(0.0, (float)setting('sls_rate', '0'));
+}
+
+/** Show shilling prices? (a rate is set and the option is on) */
+function sls_on(): bool
+{
+    return sls_rate() > 0 && setting('sls_show', '1') === '1';
+}
+
+function sls_symbol(): string
+{
+    return setting('sls_symbol', 'SlSh');
+}
+
+/** Dollar amount → shillings, rounded to the shop's rounding step (e.g. nearest 100). */
+function sls_amount(float|int|string|null $usd, ?float $rate = null): float
+{
+    $rate = $rate !== null && $rate > 0 ? $rate : sls_rate();
+    $step = max(1, (int)setting('sls_round', '100'));
+    return round(((float)$usd * $rate) / $step) * $step;
+}
+
+/** "SlSh 85,000" — empty string when no rate is set. Pass a sale's own rate to show its old value. */
+function money_sls(float|int|string|null $usd, ?float $rate = null): string
+{
+    $rate = $rate !== null && $rate > 0 ? $rate : sls_rate();
+    if ($rate <= 0) {
+        return '';
+    }
+    $v = sls_amount($usd, $rate);
+    return ($v < 0 ? '-' : '') . sls_symbol() . ' ' . number_format(abs($v));
+}
+
+/** Small grey shilling line under a dollar price (HTML), or '' when shillings are off. */
+function sls_sub(float|int|string|null $usd, ?float $rate = null, string $class = 'sls-sub'): string
+{
+    if (setting('sls_show', '1') !== '1') {
+        return '';
+    }
+    $t = money_sls($usd, $rate);
+    return $t === '' ? '' : '<div class="' . h($class) . '">' . h($t) . '</div>';
+}
+
+/** Save a new rate (Settings or Daily Sheet). Does nothing when the rate did not change. */
+function sls_set_rate(float $rate, string $source = 'settings'): bool
+{
+    $rate = round($rate, 2);
+    if ($rate <= 0 || abs($rate - sls_rate()) < 0.005) {
+        return false;
+    }
+    $u = current_user();
+    $who = (string)($u['name'] ?? $u['username'] ?? '');
+    $st = db()->prepare('INSERT INTO settings (skey, svalue) VALUES (?, ?) ON DUPLICATE KEY UPDATE svalue = VALUES(svalue)');
+    $st->execute(['sls_rate', (string)$rate]);
+    $st->execute(['sls_rate_at', date('Y-m-d H:i:s')]);
+    $st->execute(['sls_rate_by', $who]);
+    q('INSERT INTO exchange_rates (rate, source, user_id, username) VALUES (?, ?, ?, ?)', [$rate, $source, $u ? (int)$u['id'] : null, $who ?: null]);
+    log_activity('rate_change', 'Shilling rate set to ' . number_format($rate) . ' for $1 (' . $source . ')');
+    settings_all(true);
+    return true;
 }
 
 function fmt_date(?string $value, string $format = 'd M Y'): string

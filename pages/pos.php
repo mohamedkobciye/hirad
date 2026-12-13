@@ -86,10 +86,15 @@ render_layout('New Sale', 'pos', function () use ($products, $categories, $custo
                         </select>
                     </label>
                     <label class="field">
-                        <span>Amount received</span>
+                        <span>Amount received ($)</span>
                         <input type="number" step="0.01" min="0" name="paid" id="tPaid" placeholder="Full amount">
                     </label>
                 </div>
+                <?php if (sls_on()): ?>
+                    <label class="field sls-pay"><span>…or customer pays in shillings (<?= h(sls_symbol()) ?>) — rate <?= h(number_format(sls_rate())) ?></span>
+                        <input type="number" step="any" min="0" id="tPaidSls" placeholder="Type shillings received, e.g. 50000">
+                    </label>
+                <?php endif; ?>
                 <div class="change-line" id="changeLine"></div>
                 <div class="credit-box hidden" id="creditBox">
                     <div class="credit-head"><?= icon('credit') ?> <strong>Sale on credit</strong></div>
@@ -128,6 +133,9 @@ render_layout('New Sale', 'pos', function () use ($products, $categories, $custo
         const products = <?= json_encode($products, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
         const cur = APP.currency;
         const fmt = n => cur + (Math.round(n * 100) / 100).toFixed(2);
+        const sls = n => APP.slsFmt(n);
+        const both = n => esc(fmt(n)) + (sls(n) ? '<span class="sls-sub">' + esc(sls(n)) + '</span>' : '');
+        const bothTxt = n => fmt(n) + (sls(n) ? ' (' + sls(n) + ')' : '');
         const grid = document.getElementById('posGrid');
         const search = document.getElementById('posSearch');
         const lines = document.getElementById('cartLines');
@@ -135,6 +143,7 @@ render_layout('New Sale', 'pos', function () use ($products, $categories, $custo
         const tpl = document.getElementById('cartLineTpl');
         let cat = '';
         let dept = '';
+        let curTotal = 0;
         const deptIcons = <?= json_encode(array_map(fn($d) => icon($d['icon']), departments()), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
         const unitWord = (u, q) => (!u || u === 'pcs') ? (q === 1 ? 'pc' : 'pcs') : u === 'metre' ? 'm' : u === 'sheet' ? (q === 1 ? 'sheet' : 'sheets') : u;
 
@@ -150,7 +159,7 @@ render_layout('New Sale', 'pos', function () use ($products, $categories, $custo
                     <span class="pi-stock ${p.qty <= 2 ? 'low' : ''}">${p.qty} ${esc(unitWord(p.unit, +p.qty))}</span></span>
                     <strong>${esc(p.name)}</strong>
                     <small>${esc([p.brand, p.model].filter(Boolean).join(' · ') || p.cat_name || p.sku)}${p.kind === 'device' && p.cond !== 'new' ? ' · ' + esc(p.cond) : ''}</small>
-                    <span class="pi-price">${fmt(+p.price)}<em>/${esc(unitWord(p.unit, 1))}</em>${p.pack ? `<em class="pi-pack">${esc(p.pack)} of ${+p.pack_n} ${esc(unitWord(p.unit, +p.pack_n))}</em>` : ''}</span>
+                    <span class="pi-price">${fmt(+p.price)}<em>/${esc(unitWord(p.unit, 1))}</em>${sls(+p.price) ? `<em class="pi-sls">${esc(sls(+p.price))}</em>` : ''}${p.pack ? `<em class="pi-pack">${esc(p.pack)} of ${+p.pack_n} ${esc(unitWord(p.unit, +p.pack_n))}</em>` : ''}</span>
                 </button>`).join('');
             document.getElementById('posEmpty').classList.toggle('hidden', list.length > 0);
         }
@@ -189,19 +198,20 @@ render_layout('New Sale', 'pos', function () use ($products, $categories, $custo
                 const q = Math.max(1, Math.min(+l.dataset.max, parseInt(l.querySelector('input[name="qty[]"]').value || '1', 10)));
                 l.querySelector('input[name="qty[]"]').value = q;
                 const pr = Math.max(0, parseFloat(l.querySelector('input[name="price[]"]').value || '0'));
-                l.querySelector('.cl-total').textContent = fmt(q * pr);
+                l.querySelector('.cl-total').innerHTML = both(q * pr);
                 sub += q * pr;
             });
             const disc = Math.min(sub, Math.max(0, parseFloat(document.getElementById('tDiscount').value || '0')));
             const total = sub - disc;
-            document.getElementById('tSubtotal').textContent = fmt(sub);
-            document.getElementById('tTotal').textContent = fmt(total);
+            curTotal = total;
+            document.getElementById('tSubtotal').innerHTML = both(sub);
+            document.getElementById('tTotal').innerHTML = both(total);
             const paidEl = document.getElementById('tPaid');
             const paid = paidEl.value === '' ? total : parseFloat(paidEl.value || '0');
             const cl = document.getElementById('changeLine');
             if (paidEl.value === '' || !lines.querySelector('.cart-line')) { cl.textContent = ''; cl.className = 'change-line'; }
-            else if (paid >= total) { cl.textContent = 'Change to give back: ' + fmt(paid - total); cl.className = 'change-line ok'; }
-            else { cl.textContent = 'Balance owed by customer: ' + fmt(total - paid); cl.className = 'change-line warn'; }
+            else if (paid >= total) { cl.textContent = 'Change to give back: ' + bothTxt(paid - total); cl.className = 'change-line ok'; }
+            else { cl.textContent = 'Balance owed by customer: ' + bothTxt(total - paid); cl.className = 'change-line warn'; }
             const onCredit = paidEl.value !== '' && paid < total - 0.004 && !!lines.querySelector('.cart-line');
             document.getElementById('creditBox').classList.toggle('hidden', !onCredit);
             const has = !!lines.querySelector('.cart-line');
@@ -252,7 +262,18 @@ render_layout('New Sale', 'pos', function () use ($products, $categories, $custo
         });
         lines.addEventListener('input', totals);
         document.getElementById('tDiscount').addEventListener('input', totals);
-        document.getElementById('tPaid').addEventListener('input', totals);
+        document.getElementById('tPaid').addEventListener('input', () => { const ps = document.getElementById('tPaidSls'); if (ps) ps.value = ''; totals(); });
+        // Paid in shillings → the dollar amount is filled in for you (sales are saved in dollars)
+        const paidSls = document.getElementById('tPaidSls');
+        if (paidSls) paidSls.addEventListener('input', () => {
+            const sh = parseFloat(paidSls.value || '0');
+            let usd = Math.round(sh / APP.sls.rate * 100) / 100;
+            // Paying the full shilling total (already rounded) counts as fully paid — no tiny credit balance
+            const totalSh = Math.round(curTotal * APP.sls.rate / APP.sls.step) * APP.sls.step;
+            if (sh > 0 && sh >= totalSh && usd < curTotal) usd = curTotal;
+            document.getElementById('tPaid').value = sh > 0 ? usd.toFixed(2) : '';
+            totals();
+        });
         document.getElementById('cartClear').addEventListener('click', () => { lines.querySelectorAll('.cart-line').forEach(l => l.remove()); totals(); });
         const cs = document.getElementById('customerSelect');
         cs.addEventListener('change', () => document.getElementById('newCustomer').classList.toggle('hidden', cs.value !== ''));

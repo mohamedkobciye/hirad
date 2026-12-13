@@ -110,7 +110,7 @@ render_layout('Products & Stock', 'products', function () use ($wipe, $products,
         <div><span>Active products</span><strong><?= (int)$totals['n'] ?></strong></div>
         <div><span>Units in stock</span><strong><?= (int)$totals['units'] ?></strong></div>
         <div><span>Stock value (cost)</span><strong><?= money($totals['cost']) ?></strong></div>
-        <div><span>Stock value (selling)</span><strong class="text-green"><?= money($totals['retail']) ?></strong></div>
+        <div><span>Stock value (selling)</span><strong class="text-green"><?= money($totals['retail']) ?></strong><?= sls_on() ? sls_sub($totals['retail']) : '' ?></div>
     </div>
 
     <?php if ($boxCount && has_role('admin')): ?>
@@ -178,7 +178,7 @@ render_layout('Products & Stock', 'products', function () use ($wipe, $products,
                             </td>
                             <td><?= h($p['category'] ?? 'Uncategorised') ?><div><?= department_badge($p['kind']) ?><?= $p['kind'] === 'device' && $p['item_condition'] !== 'new' ? ' ' . condition_badge($p['item_condition']) : '' ?></div></td>
                             <td class="num"><?= money_cost($p['cost_price']) ?><?php if ($pk): ?><div class="muted small"><?= money((float)$p['cost_price'] * $pk[1]) ?> / <?= h($pk[0]) ?></div><?php endif; ?></td>
-                            <td class="num strong"><?= money($p['sell_price']) ?><div class="muted small">per <?= h(unit_label($p['unit'], 1)) ?></div></td>
+                            <td class="num strong"><?= money($p['sell_price']) ?><?= sls_on() ? sls_sub($p['sell_price']) : '' ?><div class="muted small">per <?= h(unit_label($p['unit'], 1)) ?></div></td>
                             <td class="num <?= $margin < 0 ? 'text-red' : 'text-green' ?>"><?= money($margin) ?><?php if ((float)$p['sell_price'] > 0): ?><div class="muted small"><?= round($margin / (float)$p['sell_price'] * 100) ?>%</div><?php endif; ?></td>
                             <td class="num"><?= badge($qty . ' ' . unit_label($p['unit'], $qty), $tone) ?><?php if ($pk): ?><div class="muted small"><?= h($qty >= $pk[1] ? intdiv($qty, $pk[1]) . ' ' . $pk[0] . ($qty % $pk[1] ? ' + ' . ($qty % $pk[1]) : '') . ' · ' : '') ?><?= h(pack_text($p)) ?></div><?php endif; ?></td>
                             <td class="actions">

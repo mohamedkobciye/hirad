@@ -78,8 +78,8 @@ switch ($op) {
                 }
             }
 
-            q('INSERT INTO sales (customer_id, subtotal, discount, total, paid, payment_method, due_date, sold_at, notes, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)',
-                [$customerId, $subtotal, $discount, $total, $paid, $method, $dueDate, $notes, user_id()]);
+            q('INSERT INTO sales (customer_id, subtotal, discount, total, sls_rate, paid, payment_method, due_date, sold_at, notes, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)',
+                [$customerId, $subtotal, $discount, $total, sls_rate() > 0 ? sls_rate() : null, $paid, $method, $dueDate, $notes, user_id()]);
             $saleId = (int)$pdo->lastInsertId();
             q('UPDATE sales SET invoice_no = ? WHERE id = ?', ['INV-' . str_pad((string)$saleId, 6, '0', STR_PAD_LEFT), $saleId]);
 

@@ -66,8 +66,8 @@ switch ($op) {
             $discount = min($discount, $subtotal);
             $total = round($subtotal - $discount, 2);
 
-            q('INSERT INTO service_sales (customer_name, customer_phone, subtotal, discount, total, payment_method, notes, user_id, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())',
-                [$custName, $custPhone, $subtotal, $discount, $total, $method, $notes, user_id()]);
+            q('INSERT INTO service_sales (customer_name, customer_phone, subtotal, discount, total, sls_rate, payment_method, notes, user_id, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+                [$custName, $custPhone, $subtotal, $discount, $total, sls_rate() > 0 ? sls_rate() : null, $method, $notes, user_id()]);
             $ticketId = (int)$pdo->lastInsertId();
             $ref = 'SRV-' . str_pad((string)$ticketId, 6, '0', STR_PAD_LEFT);
             q('UPDATE service_sales SET ref_no = ? WHERE id = ?', [$ref, $ticketId]);

@@ -69,10 +69,7 @@ $filters = ['page' => 'loans', 'tab' => 'credit', 'q' => $term];
 
 render_layout('Loans & Credit', 'loans', function () use ($rows, $sum, $book, $collectedMonth, $loanCount, $byCustomer, $term, $show, $page, $per, $filters) {
     ?>
-    <div class="seg-tabs">
-        <a class="seg-tab" href="index.php?page=loans"><?= icon('money') ?> Loans (deyn)<span class="seg-n"><?= $loanCount ?></span></a>
-        <a class="seg-tab active" href="index.php?page=loans&tab=credit"><?= icon('credit') ?> Credit sales<span class="seg-n<?= (int)$book['late_n'] > 0 ? ' late' : '' ?>"><?= (int)$book['n'] ?></span></a>
-    </div>
+    <?php loans_tabs('credit'); ?>
 
     <div class="stat-strip">
         <div><span>Customers owe (credit sales)</span><strong class="text-red"><?= money($book['owed']) ?></strong><small class="muted"><?= (int)$book['n'] ?> invoice(s) · <?= (int)$book['people'] ?> customer(s)</small></div>

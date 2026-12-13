@@ -958,3 +958,70 @@ tr.faded td { opacity: .55; }
 .box-alert > svg { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px; }
 .box-alert > span { flex: 1; font-weight: 400; }
 .box-alert .btn { flex: 0 0 auto; }
+
+/* ---------- Dollar → Shilling rate ---------- */
+.rate-chip { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--brand-100); background: var(--brand-50); color: var(--brand-700); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.rate-chip strong { font-weight: 800; }
+.rate-chip:hover { border-color: var(--brand); }
+.rate-chip.warn { background: #fff7e6; border-color: #f5d48a; color: #92600a; }
+.rate-chip .ico { width: 15px; height: 15px; }
+.rate-menu { min-width: 260px; }
+.rate-menu-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 8px 4px; }
+.rate-menu-body .link { padding: 0; }
+.rate-form { display: flex; gap: 6px; }
+.rate-form input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.rate-card { border-color: var(--brand-100); }
+.rate-now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px; padding: 12px 14px; margin-bottom: 14px; border-radius: 10px; background: var(--brand-50); }
+.rate-now > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.rate-now strong { font-size: 20px; color: var(--brand-700); }
+.sls-sub { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.pi-price .pi-sls { display: block; font-size: 11px; font-weight: 600; color: var(--muted); font-style: normal; }
+.cl-total .sls-sub { text-align: right; }
+.cart-totals .sls-sub { text-align: right; }
+.sls-pay { margin-top: 6px; }
+
+/* ---------- Loans by institution / branch / category ---------- */
+.modal-card.modal-xl { max-width: 1100px; }
+.loan-who span { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; }
+.loan-who .ico { width: 15px; height: 15px; }
+.li-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 6px; background: var(--bg); }
+.li-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
+.li-head strong { display: inline-flex; align-items: center; gap: 6px; }
+.li-head .ico { width: 16px; height: 16px; }
+.li-table { width: 100%; border-collapse: collapse; min-width: 860px; }
+.li-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); text-align: left; padding: 4px 4px; font-weight: 700; }
+.li-table td { padding: 3px 4px; vertical-align: middle; }
+.li-table th.num, .li-table td.num { text-align: right; }
+.li-table input, .li-table select { width: 100%; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; }
+.li-table input.num { text-align: right; }
+.li-table td:nth-child(1) { width: 130px; } .li-table td:nth-child(5) { width: 74px; } .li-table td:nth-child(6) { width: 100px; } .li-table td:nth-child(7) { width: 84px; white-space: nowrap; } .li-table td:nth-child(8) { width: 36px; }
+.li-table tfoot td { padding-top: 8px; }
+.li-cat-row td { background: var(--brand-50); color: var(--brand-700); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; padding-top: 6px !important; padding-bottom: 6px !important; }
+input.readonly { background: var(--bg) !important; color: var(--ink-2); }
+.loan-acct { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 4px; }
+.loan-acct .ico { width: 14px; height: 14px; vertical-align: -2px; }
+
+.acct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 470px), 1fr)); gap: 16px; }
+.acct-card { display: flex; flex-direction: column; overflow: hidden; }
+.acct-card.acct-off { opacity: .65; }
+.acct-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line-2); }
+.acct-head h3 { margin: 0 0 3px; font-size: 16px; }
+.acct-head h3 a:hover { color: var(--brand); }
+.acct-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.acct-ico .ico { width: 22px; height: 22px; }
+.acct-total { text-align: right; display: flex; flex-direction: column; }
+.acct-total strong { font-size: 18px; }
+.acct-branches td, .acct-branches th { padding-top: 8px; padding-bottom: 8px; }
+.acct-branches td a .ico { width: 14px; height: 14px; vertical-align: -2px; color: var(--faint); }
+.acct-foot { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line-2); margin-top: auto; flex-wrap: wrap; }
+.acct-foot .spacer { flex: 1; }
+.cat-table td { vertical-align: middle; }
+.cat-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cat-row input, .cat-row select { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 13px; background: #fff; }
+.cat-row input[name="name"] { flex: 1; min-width: 140px; }
+.cat-row input[name="sort"] { width: 74px; text-align: right; }
+.cat-dot { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+.cat-new { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.lr-card { padding: 14px; }
+.lr-card .table-wrap { overflow-x: auto; }
+.lr-card .lr { min-width: 760px; }

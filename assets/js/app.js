@@ -12,6 +12,7 @@
   /* ---------- Dropdowns ---------- */
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-dropdown]');
+    if (!btn && e.target.closest('.dropdown-menu form')) return; // typing in a form inside a menu keeps it open
     qsa('.dropdown.open').forEach(d => { if (!btn || d !== btn.parentElement) d.classList.remove('open'); });
     if (btn) btn.parentElement.classList.toggle('open');
   });

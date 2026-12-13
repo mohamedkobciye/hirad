@@ -67,7 +67,14 @@ function render_layout(string $title, string $active, callable $contentFn, array
     <title><?= h($title) ?> · <?= h($shop) ?></title>
     <link rel="icon" type="image/png" href="assets/images/favicon.png">
     <link rel="stylesheet" href="assets/css/app.css?v=<?= h(APP_VERSION) ?>">
-    <script>window.APP = {csrf: <?= json_encode(csrf_token()) ?>, currency: <?= json_encode(setting('currency', '$')) ?>};</script>
+    <script>window.APP = {csrf: <?= json_encode(csrf_token()) ?>, currency: <?= json_encode(setting('currency', '$')) ?>,
+        sls: {rate: <?= json_encode(sls_on() ? sls_rate() : 0) ?>, sym: <?= json_encode(sls_symbol()) ?>, step: <?= max(1, (int)setting('sls_round', '100')) ?>}};
+        /* Dollars → "SlSh 85,000" ('' when no rate is set) */
+        APP.slsFmt = function (usd, rate) {
+            const r = rate || APP.sls.rate; if (!(r > 0)) return '';
+            const v = Math.round((+usd || 0) * r / APP.sls.step) * APP.sls.step;
+            return (v < 0 ? '-' : '') + APP.sls.sym + ' ' + Math.abs(v).toLocaleString('en-US');
+        };</script>
 </head>
 <body>
 <div class="app">
@@ -113,6 +120,30 @@ function render_layout(string $title, string $active, callable $contentFn, array
                 <?php endif; ?>
                 <?php if (can_view('purchase_new')): ?>
                     <a href="index.php?page=purchase_new" class="btn btn-dark btn-sm hide-sm"><?= icon('cash-in') ?> Buy stock</a>
+                <?php endif; ?>
+                <?php $slsRate = sls_rate(); ?>
+                <?php if ($slsRate > 0 || has_role('admin')): ?>
+                <div class="dropdown">
+                    <button class="rate-chip<?= $slsRate > 0 ? '' : ' warn' ?>" data-dropdown title="Dollar → Shilling rate">
+                        <?= $slsRate > 0 ? '$1 = <strong>' . h(number_format($slsRate)) . '</strong> <span class="hide-sm">' . h(sls_symbol()) . '</span>' : icon('alert') . ' <span>Set rate</span>' ?>
+                    </button>
+                    <div class="dropdown-menu rate-menu">
+                        <div class="rate-menu-body">
+                            <strong>Dollar → Shilling</strong>
+                            <?php if ($slsRate > 0): ?><small class="muted">$1 = <?= h(number_format($slsRate)) ?> <?= h(sls_symbol()) ?><?= setting('sls_rate_at') ? ' · since ' . h(fmt_datetime(setting('sls_rate_at'))) : '' ?></small><?php endif; ?>
+                            <?php if (has_role('admin')): ?>
+                                <form method="post" action="actions/rate.php" class="rate-form">
+                                    <?= csrf_field() ?>
+                                    <input type="number" name="sls_rate" min="1" step="any" required placeholder="e.g. 8500" value="<?= $slsRate > 0 ? h((string)(float)$slsRate) : '' ?>">
+                                    <button class="btn btn-primary btn-sm">Save</button>
+                                </form>
+                                <a href="index.php?page=settings#rate" class="small link">Rate settings &amp; history</a>
+                            <?php else: ?>
+                                <small class="muted">Only the admin can change the rate.</small>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
                 <?php endif; ?>
                 <div class="dropdown">
                     <button class="user-chip" data-dropdown>
